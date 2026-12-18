@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [0.2.1] - 2026-12-19
+
+Security fix. Upgrade if you use `--schemas` / `--layers`.
+
+### Security
+- PostgreSQL guard: `ts_stat` and `ts_rewrite` (query form) take a query as a string and run it inside the database, so a
+  `run_sql` call could read tables outside the `--schemas` / `--layers` allowlist (for example
+  `SELECT word FROM ts_stat('SELECT to_tsvector(''simple'', api_key) FROM hr.secrets')`). Both are now refused. Reported
+  privately by Zack Loevseth.
+- The same review added other functions that run SQL or read a table named in a string: `crosstab*` and `connectby`
+  (tablefunc), every pgRouting `pgr_*` / `_pgr_*` function, the `ST_MapAlgebra` / `ST_MapAlgebraExpr` expression forms
+  (postgis_raster), and `get_raw_page` / `bt_page_items` (pageinspect). Each was reproduced against PostgreSQL 18 /
+  PostGIS 3.6 before it was added.
+- SECURITY.md, README and `scripts/readonly_role.sql` now say plainly that the allowlist must be backed by a database role
+  that can read only the allowed schemas: a function deny-list cannot keep up with PostgreSQL and its extensions.
+
 ## [0.2.0] - 2026-11-05
 
 Oracle Spatial support.

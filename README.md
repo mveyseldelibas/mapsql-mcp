@@ -385,13 +385,13 @@ Defence in depth - no single layer is trusted ([SECURITY.md](SECURITY.md) has th
 
 | Layer | What it does |
 |---|---|
-| **SQL parsing** | PostgreSQL: `pglast` (the actual PostgreSQL parser). Oracle: `sqlglot` (Oracle dialect) plus an independent token pass - exactly one statement, plain `SELECT`/`WITH`/set operations only; rejects DML/DDL/`MERGE`, PL/SQL blocks, `EXECUTE IMMEDIATE`, `FOR UPDATE`, database links (`@`), `DBMS_*`/`UTL_*`/`CTX_*` packages, `SYS`/`DBA_*`/`V$*` objects, sequences, URL/XML functions; anything unparseable is refused (see [SECURITY.md](SECURITY.md)). PostgreSQL details: Exactly one statement, and it must be a plain `SELECT` (CTEs/UNION/VALUES fine). Rejects DDL/DML/COPY/DO/SET/transaction control, `SELECT INTO`, `FOR UPDATE`, data-modifying CTEs, `pg_read_file`, `lo_*`, `dblink*`, `pg_sleep`, `set_config`, `nextval`, `query_to_xml`, all `pg_*` functions except a small harmless list, and credential/activity relations (`pg_authid`, `pg_shadow`, `pg_stat_activity`, `pg_settings` ...). 540+ test cases. |
+| **SQL parsing** | PostgreSQL: `pglast` (the actual PostgreSQL parser). Oracle: `sqlglot` (Oracle dialect) plus an independent token pass - exactly one statement, plain `SELECT`/`WITH`/set operations only; rejects DML/DDL/`MERGE`, PL/SQL blocks, `EXECUTE IMMEDIATE`, `FOR UPDATE`, database links (`@`), `DBMS_*`/`UTL_*`/`CTX_*` packages, `SYS`/`DBA_*`/`V$*` objects, sequences, URL/XML functions; anything unparseable is refused (see [SECURITY.md](SECURITY.md)). PostgreSQL details: Exactly one statement, and it must be a plain `SELECT` (CTEs/UNION/VALUES fine). Rejects DDL/DML/COPY/DO/SET/transaction control, `SELECT INTO`, `FOR UPDATE`, data-modifying CTEs, `pg_read_file`, `lo_*`, `dblink*`, `pg_sleep`, `set_config`, `nextval`, functions that run SQL given as a string (`query_to_xml`, `ts_stat`, `ts_rewrite`, `crosstab`, pgRouting `pgr_*`, `ST_MapAlgebra` expressions), all `pg_*` functions except a small harmless list, and credential/activity relations (`pg_authid`, `pg_shadow`, `pg_stat_activity`, `pg_settings` ...). 550+ test cases. |
 | **READ ONLY transaction** | PostgreSQL: every query runs in `BEGIN READ ONLY` with `statement_timeout`, `lock_timeout`, always rolled back; a `SELECT my_volatile_function()` that tries to `INSERT` is stopped by PostgreSQL (tested). Oracle: `SET TRANSACTION READ ONLY` plus `call_timeout`, always rolled back (ORA-01456 for writes, tested with a write-capable user). |
 | **Row caps** | Server-side cursor / `FETCH FIRST` + hard cap (`MAPSQL_MAX_ROWS`, default 5000); the server never materialises a huge result. |
-| **Allowlists** | `--schemas public,osm` and/or `--layers 'osm.*,public.cities'`: hidden everywhere (catalog tools, SQL guard, `search_path`). |
+| **Allowlists** | `--schemas public,osm` and/or `--layers 'osm.*,public.cities'`: hidden everywhere (catalog tools, SQL guard, `search_path`). The guard can only check the SQL it parses, so pair the allowlist with a role that can read nothing else (last row). |
 | **No secrets in output** | Errors are rewritten to the primary message; DSNs, passwords and hosts are scrubbed; the connection string is never returned. |
 | **Writes off by default** | `--allow-write` adds one separate tool with a much narrower guard (no `DROP`/`TRUNCATE`/`GRANT`, no `UPDATE`/`DELETE` without `WHERE`). |
-| **Your database role** | The strongest layer: connect with a role/user that only has `SELECT` on what the assistant may see ([`scripts/readonly_role.sql`](scripts/readonly_role.sql), [`scripts/oracle_readonly_user.sql`](scripts/oracle_readonly_user.sql)). |
+| **Your database role** | The strongest layer: connect with a role/user that only has `SELECT` on what the assistant may see ([`scripts/readonly_role.sql`](scripts/readonly_role.sql), [`scripts/oracle_readonly_user.sql`](scripts/oracle_readonly_user.sql)). **Grant it only the schemas you pass to `--schemas`.** A function deny-list always trails PostgreSQL and its extensions (0.2.0 missed `ts_stat`, which runs a query given as text); the role is what still says `permission denied` when the guard misses something. Never connect as a superuser or as the data owner. |
 
 ## Configuration
 
@@ -437,7 +437,8 @@ ready; PRs adding model results to `bench/RESULTS.md` are very welcome.
 ## Limitations (v0.2)
 
 * PostGIS or Oracle Spatial (one database per server); `geometry`/`geography` columns (PostGIS) or `SDO_GEOMETRY` columns (Oracle) of tables, views, materialised views, foreign tables. Oracle specifics: see [Differences from PostGIS](#differences-from-postgis-to-know-about) (read-only only, no `crosses`, index-free fallback).
-* No raster, topology or 3D support in the structured tools (`run_sql` can still query them).
+* No raster, topology or 3D support in the structured tools (`run_sql` can still query them, except functions that run SQL
+  given as text: `ST_MapAlgebra` expressions, pgRouting `pgr_*`, `crosstab` and `ts_stat` are refused by the guard).
 * The basemap needs internet (graceful fallback to a plain background) and supports OSM-style raster tiles only.
 * `render_map` draws one flat colour per layer, plus a single-variable choropleth; no custom styling yet.
 * The HTTP transport has no auth; `execute_sql` is a deliberately small write surface.
@@ -476,6 +477,9 @@ göstermesini sağlayan açık kaynaklı bir MCP sunucusudur.
 * **Güvenlik önce:** her sorgu gerçek PostgreSQL ayrıştırıcısı (`pglast`) ile doğrulanır; tek `SELECT`, `READ ONLY` işlem,
   zaman aşımı ve satır sınırı. `pg_read_file`, `COPY`, `dblink`, `lo_*` vb. engellidir. Yazma varsayılan olarak kapalıdır
   (`--allow-write`). Şema/katman izin listesi (`--schemas`, `--layers`) desteklenir; parola ve bağlantı dizesi çıktıya sızmaz.
+  İzin listesini, yalnız o şemaları okuyabilen bir veritabanı kullanıcısıyla birlikte kullanın: bazı fonksiyonlar
+  (`ts_stat`, `crosstab`, `pgr_*` gibi) sorguyu metin olarak alıp veritabanında çalıştırır, denetleyici bu metni göremez.
+  Bilinenler engellidir, ama asıl sınırı kullanıcının yetkisi çizer.
 * **Mekânsal araçlar:** `list_layers`, `describe_layer`, `within_distance` (metre cinsinden, SRID'den bağımsız), `nearest`,
   `buffer`, `spatial_filter`, `aggregate`, `spatial_join`, `bbox_of`, `run_sql` ve **`render_map`** (OSM altlıklı PNG +
   isteğe bağlı etkileşimli Leaflet HTML, kloropet harita).

@@ -457,12 +457,18 @@ def test_schema_allowlist_hides_other_schemas(restricted_svc):
         "SELECT * FROM information_schema.tables",
         "SELECT * FROM pg_class",
         "SELECT * FROM secret",
+        # SQL hidden in a string argument (reported privately against 0.2.0: returned 'top-secret')
+        "SELECT word FROM ts_stat('SELECT to_tsvector(''simple'', token) FROM mt_other.secret')",
+        "SELECT ts_rewrite('x'::tsquery, 'SELECT ''x''::tsquery, plainto_tsquery(''simple'', token) FROM mt_other.secret')",
     ]:
         with pytest.raises(GuardError):
             restricted_svc.run_sql(bad)
     # allowed schema still works, with and without qualification, PostGIS functions included
     assert restricted_svc.run_sql("SELECT count(*) AS n FROM cities")["rows"][0]["n"] == 6
     assert restricted_svc.run_sql("SELECT ST_AsText(geom) AS t FROM mt.cities WHERE id = 1")["rows"][0]["t"] == "POINT(0 0)"
+    # text search on an allowed table is unaffected
+    ts = restricted_svc.run_sql("SELECT to_tsvector('simple', name)::text AS v FROM mt.cities WHERE id = 1")
+    assert ts["rows"][0]["v"] == "'alpha':1"
 
 
 def test_search_path_is_restricted_for_allowlisted_runs(restricted_svc):

@@ -39,6 +39,14 @@ DENY_FUNCTIONS = frozenset(
         "schema_to_xml", "schema_to_xml_and_xmlschema", "schema_to_xmlschema",
         "database_to_xml", "database_to_xml_and_xmlschema", "database_to_xmlschema",
         "cursor_to_xml", "cursor_to_xmlschema",
+        # text search functions that run a query given as a string (ts_rewrite: the query form)
+        "ts_stat", "ts_rewrite",
+        # tablefunc: builds and runs a SELECT over a table named in a string (crosstab* is a prefix below)
+        "connectby",
+        # postgis_raster: the expression argument is run as SQL, so it can hold a subquery
+        "st_mapalgebra", "st_mapalgebraexpr", "_st_mapalgebra",
+        # pageinspect: raw pages of a table named in a string (row and index data)
+        "get_raw_page", "bt_page_items",
         # network / host information
         "inet_server_addr", "inet_server_port", "inet_client_addr", "inet_client_port",
         # large objects and file access
@@ -53,7 +61,11 @@ DENY_FUNCTIONS = frozenset(
 )
 
 #: function name prefixes that are never allowed
-DENY_FUNCTION_PREFIXES = ("dblink", "pg_", "lo_", "pgp_", "crypt", "gen_salt", "_pg_")
+#: (``crosstab``: tablefunc runs its SQL text arguments; ``pgr_``/``_pgr_``: every pgRouting function
+#: takes its edges/points as SQL text and runs it, outside this guard)
+DENY_FUNCTION_PREFIXES = (
+    "dblink", "pg_", "lo_", "pgp_", "crypt", "gen_salt", "_pg_", "crosstab", "pgr_", "_pgr_",
+)
 
 #: the few ``pg_*`` helpers that are harmless and useful
 ALLOW_PG_FUNCTIONS = frozenset(

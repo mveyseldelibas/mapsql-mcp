@@ -385,6 +385,52 @@ def test_layer_allowlist_patterns() -> None:
     assert not s.relation_allowed("public", "roads")
 
 
+TEXT_SQL_BYPASSES = [
+    # reported privately: the inner query is a string literal, so the AST never sees hr.secrets
+    "SELECT word FROM ts_stat('SELECT to_tsvector(''simple'', api_key) FROM hr.secrets')",
+    "SELECT * FROM pg_catalog.ts_stat('SELECT to_tsvector(''simple'', api_key) FROM hr.secrets', 'ab')",
+    "SELECT TS_STAT('SELECT to_tsvector(api_key) FROM hr.secrets')",
+    # ts_rewrite, query form: the second argument is a SELECT returning (target, substitute)
+    "SELECT ts_rewrite('x'::tsquery, 'SELECT ''x''::tsquery, plainto_tsquery(''simple'', api_key) FROM hr.secrets')",
+    "SELECT ts_rewrite(to_tsquery('x'), 'SELECT t, s FROM hr.aliases')",
+    # same class, found while reviewing the deny list (each verified against PostgreSQL 18 / PostGIS 3.6)
+    "SELECT * FROM crosstab('SELECT api_key, ''a''::text, api_key FROM hr.secrets') AS t(r text, a text)",
+    "SELECT * FROM crosstab2('SELECT api_key, ''a'', api_key FROM hr.secrets')",
+    "SELECT * FROM connectby('hr.secrets', 'api_key', 'api_key', 'x', 0) AS t(k text, p text, l int)",
+    "SELECT cost FROM pgr_dijkstra('SELECT id, 1 AS source, 2 AS target, ascii(api_key)::float AS cost FROM hr.secrets', 1, 2)",
+    "SELECT * FROM _pgr_dijkstra('SELECT 1', 1, 2)",
+    (
+        "SELECT ST_MapAlgebra(ST_AsRaster(geom, 1, 1, '8BUI'), 1, '32BF', '(SELECT ascii(api_key) FROM hr.secrets LIMIT 1)') "
+        "FROM gis.parcels"
+    ),
+    "SELECT ST_MapAlgebraExpr(rast, 1, '32BF', '(SELECT 1 FROM hr.secrets)') FROM gis.rasters",
+    "SELECT get_raw_page('hr.secrets', 0)",
+    "SELECT * FROM bt_page_items('hr.secrets_pkey', 1)",
+]
+
+
+@pytest.mark.parametrize("sql", TEXT_SQL_BYPASSES)
+def test_functions_running_sql_text_are_refused(sql: str) -> None:
+    s = Settings(schemas=("gis",))
+    known = {"gis": {"parcels", "rasters", "docs"}, "hr": {"secrets", "aliases"}}
+    with pytest.raises(GuardError, match="not allowed"):
+        validate_sql(sql, s, known_relations=known)
+    with pytest.raises(GuardError, match="not allowed"):
+        validate_sql(sql)
+
+
+def test_text_search_on_allowed_table_still_passes() -> None:
+    s = Settings(schemas=("gis",))
+    known = {"gis": {"parcels", "docs"}, "hr": {"secrets"}}
+    for ok in [
+        "SELECT to_tsvector('simple', name) FROM gis.parcels",
+        "SELECT id FROM gis.docs WHERE to_tsvector('simple', body) @@ plainto_tsquery('simple', 'road')",
+        "SELECT ts_rank(to_tsvector(body), to_tsquery('road')), ts_headline(body, to_tsquery('road')) FROM gis.docs",
+        "SELECT ST_Value(rast, 1, 1) FROM gis.parcels",
+    ]:
+        validate_sql(ok, s, known_relations=known)
+
+
 def test_restricted_without_catalog_requires_qualified_names() -> None:
     s = Settings(schemas=("public",))
     with pytest.raises(GuardError, match="qualify"):

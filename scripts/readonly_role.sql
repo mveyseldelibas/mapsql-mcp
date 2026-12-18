@@ -16,7 +16,9 @@ GRANT CONNECT ON DATABASE gis TO mapsql_ro;
 GRANT USAGE ON SCHEMA public TO mapsql_ro;
 GRANT SELECT ON public.spatial_ref_sys, public.geometry_columns, public.geography_columns TO mapsql_ro;
 
--- expose only what the assistant may see (repeat per schema)
+-- expose only what the assistant may see (repeat per schema). Use the same schemas as --schemas / MAPSQL_SCHEMAS and
+-- grant nothing on the others: functions that run SQL given as text (ts_stat, crosstab, pgr_* ...) are executed by the
+-- database, outside the SQL guard, so this role is what keeps the other schemas closed.
 GRANT USAGE ON SCHEMA osm TO mapsql_ro;
 GRANT SELECT ON ALL TABLES IN SCHEMA osm TO mapsql_ro;
 ALTER DEFAULT PRIVILEGES IN SCHEMA osm GRANT SELECT ON TABLES TO mapsql_ro;

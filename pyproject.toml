@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mapsql-mcp"
-version = "0.2.0"
+version = "0.2.1"
 description = "Safe, spatial-aware MCP server for PostGIS and Oracle Spatial: let AI assistants query your geodata and answer with maps."
 readme = "README.md"
 license = { text = "MIT" }
