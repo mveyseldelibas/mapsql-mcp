@@ -5,7 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.2.2] - 2026-12-19
 
-Hardening, follow-up to 0.2.1. No data could be read through these, but they told more than the allowlist should.
+Hardening, follow-up to 0.2.1. No row values could be read through these, but they revealed statistics and metadata
+(row counts, sizes, a view's SQL, the extent and histogram of a geometry column) of tables outside the allowlist.
 
 ### Security
 - PostgreSQL guard: while a `--schemas` / `--layers` allowlist is active, functions that take a table or index by name or
