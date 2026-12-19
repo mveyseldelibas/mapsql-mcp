@@ -165,6 +165,11 @@ DENIED = {
     "mdsys internals": "SELECT * FROM mdsys.wfs_featuretype",
     "sys in subquery": "SELECT * FROM (SELECT * FROM sys.obj$)",
     "sys quoted": 'SELECT * FROM "SYS"."USER$"',
+    # Oracle Spatial packages that query a table named in a string
+    "sdo_tune extent": "SELECT SDO_TUNE.EXTENT_OF('HR.SECRETS', 'GEOM') FROM dual",
+    "sdo_tune mdsys": "SELECT mdsys.sdo_tune.average_mbr('HR', 'SECRETS', 'GEOM') FROM dual",
+    "sdo_tune quoted": 'SELECT "SDO_TUNE"."EXTENT_OF"(\'HR.SECRETS\', \'GEOM\') FROM dual',
+    "sdo_sam aggregates": "SELECT * FROM TABLE(SDO_SAM.TILED_AGGREGATES('HR.SALARIES', 'GEOM', 'SUM', 'AMOUNT', 2))",
     # parse failures are rejections
     "garbage": "SELEC FRM",
     "unterminated string": "SELECT 'abc FROM dual",

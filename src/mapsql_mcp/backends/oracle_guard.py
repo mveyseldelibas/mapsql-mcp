@@ -34,7 +34,9 @@ from ..guard import GuardResult
 logging.getLogger("sqlglot").setLevel(logging.ERROR)
 
 #: identifier prefixes that are never allowed anywhere in a query (packages that do I/O, DDL, network, scheduling ...)
-DENY_PREFIXES = ("DBMS_", "UTL_", "CTX_", "SYS_DBURIGEN", "SYS_XML", "APEX_", "OWA_")
+#: ``SDO_TUNE`` / ``SDO_SAM``: Oracle Spatial packages whose functions take a table name as text and query it
+#: themselves (``SDO_TUNE.EXTENT_OF``, ``SDO_SAM.TILED_AGGREGATES`` ...), outside the relation allowlist.
+DENY_PREFIXES = ("DBMS_", "UTL_", "CTX_", "SYS_DBURIGEN", "SYS_XML", "APEX_", "OWA_", "SDO_TUNE", "SDO_SAM")
 
 #: exact names that are never allowed (functions / types / keywords)
 DENY_WORDS = frozenset(

@@ -510,3 +510,51 @@ def test_redaction_removes_secrets() -> None:
         assert "db.internal" not in out
         assert "10.1.2.3" not in out
         assert "u:p@h" not in out
+
+
+# Functions that take a table by name/OID and return something about it (row counts, sizes, a view's SQL,
+# the extent or planner histogram of a geometry column). Each was checked against PostgreSQL 18 / PostGIS 3.6.
+TABLE_NAME_LEAKS = [
+    "SELECT tuple_count FROM pgstattuple('hr.secrets')",
+    "SELECT * FROM pgstattuple_approx('hr.secrets'::regclass)",
+    "SELECT leaf_pages FROM pgstatindex('hr.secrets_pkey')",
+    "SELECT * FROM pgrowlocks('hr.secrets')",
+    "SELECT count(*) FROM verify_heapam('hr.secrets')",
+    "SELECT bt_index_check('hr.secrets_pkey')",
+    "SELECT ST_EstimatedExtent('hr', 'secrets', 'geom')",
+    "SELECT find_srid('hr', 'secrets', 'geom')",
+    "SELECT pg_get_viewdef('hr.v'::regclass)",
+    "SELECT pg_catalog.pg_get_viewdef(16400)",
+    "SELECT pg_total_relation_size('hr.secrets')",
+    "SELECT pg_relation_size('hr.secrets')",
+]
+
+
+@pytest.mark.parametrize("sql", TABLE_NAME_LEAKS)
+def test_table_name_functions_refused_with_allowlist(sql: str) -> None:
+    s = Settings(schemas=("gis",))
+    known = {"gis": {"parcels"}, "hr": {"secrets", "v"}}
+    with pytest.raises(GuardError, match="allowlist"):
+        validate_sql(sql, s, known_relations=known)
+
+
+def test_table_name_functions_allowed_without_allowlist() -> None:
+    # without an allowlist the database role decides what is visible, as before
+    validate_sql("SELECT pg_total_relation_size('gis.parcels')")
+    validate_sql("SELECT ST_EstimatedExtent('gis', 'parcels', 'geom')")
+    validate_sql("SELECT pg_size_pretty(pg_database_size(current_database()))")
+
+
+def test_postgis_internal_stats_refused() -> None:
+    # _postgis_stats returns the planner histogram of the named column
+    with pytest.raises(GuardError, match="not allowed"):
+        validate_sql("SELECT _postgis_stats('hr.secrets'::regclass, 'geom')")
+    with pytest.raises(GuardError, match="not allowed"):
+        validate_sql("SELECT _postgis_index_extent('hr.secrets'::regclass, 'geom')", Settings(schemas=("gis",)))
+
+
+def test_harmless_helpers_still_allowed_with_allowlist() -> None:
+    s = Settings(schemas=("gis",))
+    known = {"gis": {"parcels"}}
+    validate_sql("SELECT pg_typeof(geom), pg_column_size(geom) FROM gis.parcels", s, known_relations=known)
+    validate_sql("SELECT pg_size_pretty(1024)", s, known_relations=known)

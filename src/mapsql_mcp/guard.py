@@ -62,9 +62,26 @@ DENY_FUNCTIONS = frozenset(
 
 #: function name prefixes that are never allowed
 #: (``crosstab``: tablefunc runs its SQL text arguments; ``pgr_``/``_pgr_``: every pgRouting function
-#: takes its edges/points as SQL text and runs it, outside this guard)
+#: takes its edges/points as SQL text and runs it, outside this guard; ``_postgis_``: PostGIS internals,
+#: ``_postgis_stats`` returns the planner histogram of any table named in its arguments)
 DENY_FUNCTION_PREFIXES = (
-    "dblink", "pg_", "lo_", "pgp_", "crypt", "gen_salt", "_pg_", "crosstab", "pgr_", "_pgr_",
+    "dblink", "pg_", "lo_", "pgp_", "crypt", "gen_salt", "_pg_", "crosstab", "pgr_", "_pgr_", "_postgis_",
+)
+
+#: functions that take a table (or index) by name or OID and return something about it: row counts, sizes,
+#: a view's SQL, the extent of a geometry column. The guard cannot see which table the argument names, so
+#: when an allowlist is active they are refused; without an allowlist the database role decides.
+ALLOWLIST_DENY_FUNCTIONS = frozenset(
+    {
+        # pgstattuple / pgrowlocks / amcheck
+        "pgstattuple", "pgstattuple_approx", "pgstatindex", "pgstatginindex", "pgstathashindex", "pgrowlocks",
+        "bt_index_check", "bt_index_parent_check", "gin_index_check", "brin_index_check", "verify_heapam",
+        # PostGIS: table named in text arguments
+        "st_estimatedextent", "st_estimated_extent", "find_srid",
+        # catalog helpers that are otherwise allowed (see ALLOW_PG_FUNCTIONS)
+        "pg_relation_size", "pg_total_relation_size", "pg_table_size", "pg_indexes_size",
+        "pg_get_viewdef", "pg_get_indexdef", "pg_get_constraintdef", "pg_get_expr",
+    }
 )
 
 #: the few ``pg_*`` helpers that are harmless and useful
@@ -230,6 +247,11 @@ def validate_sql(
     # functions (applies to read and write)
     for _schema, fname in scan.funcs:
         _check_function(fname)
+        if settings.restricted and fname in ALLOWLIST_DENY_FUNCTIONS:
+            raise GuardError(
+                f"Function {fname}() reads a table named in its arguments and is not allowed when an allowlist is "
+                "configured."
+            )
 
     # relations
     for schema, rel in scan.rels:

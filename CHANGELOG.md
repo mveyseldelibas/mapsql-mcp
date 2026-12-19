@@ -3,6 +3,22 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [SemVer](https://semver.org/).
 
+## [0.2.2] - 2026-12-19
+
+Hardening, follow-up to 0.2.1. No data could be read through these, but they told more than the allowlist should.
+
+### Security
+- PostgreSQL guard: while a `--schemas` / `--layers` allowlist is active, functions that take a table or index by name or
+  OID and report on it are refused: `pgstattuple*`, `pgstatindex`, `pgstatginindex`, `pgstathashindex`, `pgrowlocks`,
+  the amcheck checks (`bt_index_check`, `verify_heapam` ...), `ST_EstimatedExtent`, `Find_SRID`, `pg_get_viewdef`,
+  `pg_get_indexdef`, `pg_get_constraintdef`, `pg_get_expr` and the `pg_*_size` helpers. Through them a query could learn
+  row counts, sizes, a view's SQL or the extent of a geometry column outside the allowlist (checked against
+  PostgreSQL 18 / PostGIS 3.6). Without an allowlist nothing changes.
+- PostGIS internal `_postgis_*` functions are refused always: `_postgis_stats` returns the planner histogram of any column.
+- Oracle guard: the `SDO_TUNE` and `SDO_SAM` packages are refused. Their functions (`SDO_TUNE.EXTENT_OF`,
+  `SDO_SAM.TILED_AGGREGATES` ...) take a table name as text and query it themselves. Found by reading the Oracle Spatial
+  documentation; not reproduced against a live database.
+
 ## [0.2.1] - 2026-12-19
 
 Security fix. Upgrade if you use `--schemas` / `--layers`.
